@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Deadline Reminder Bot</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #111827;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: Segoe UI, Roboto, Arial, sans-serif;
+      background: linear-gradient(135deg, #0f172a, #0b1020); color: var(--text);
+    }
+    header {
+      position: relative;
+      padding: 24px;
+      text-align: center;
+    }
+    header h1 { margin: 0 0 8px; font-size: 2rem; }
+    header p { margin: 0; color: var(--muted); }
+    header .logo {
+      position: absolute;
+      top: 10px;
+      right: 20px;
+      width: 120px;
+      height: auto;
+    }
+
+    main { max-width: 900px; margin: 0 auto; padding: 16px; }
+    section {
+      background: var(--card); border: 1px solid #1f2937;
+      border-radius: 12px; padding: 16px; margin-bottom: 16px;
+    }
+    h2 { margin: 0 0 12px; font-size: 1.2rem; }
+    .field {
+      display: grid; grid-template-columns: 160px 1fr;
+      gap: 12px; align-items: center; margin-bottom: 12px;
+    }
+    label { color: var(--muted); }
+    input, textarea, select, button {
+      background: #0b1220; color: var(--text);
+      border: 1px solid #1f2937; border-radius: 8px; padding: 10px 12px; outline: none;
+    }
+    input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+    button { cursor: pointer; border: none; background: var(--accent); color: white; font-weight: 600; }
+    button:hover { filter: brightness(1.1); }
+    .controls .field { grid-template-columns: 120px 1fr; }
+
+    .task-list #tasks { display: grid; gap: 12px; }
+    .task {
+      display: grid; grid-template-columns: 1fr auto; gap: 12px;
+      padding: 12px; border: 1px solid #1f2937; border-radius: 10px;
+    }
+    .task-title { margin: 0 0 6px; }
+    .task-meta { margin: 0; color: var(--muted); }
+    .task-notes { margin: 6px 0 0; color: #cbd5e1; }
+    .task-actions { display: flex; gap: 8px; align-items: start; }
+    .complete-btn { background: var(--accent-2); }
+    .delete-btn { background: var(--danger); }
+
+    footer { text-align: center; padding: 24px; color: var(--muted); }
+    .hint { color: var(--muted); font-size: 0.9rem; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Deadline Reminder Bot</h1>
+    <p>Never miss a deadline again.</p>
+    <!-- Microsoft logo -->
+    <img src="https://upload.wikimedia.org/wikipedia/commons/4/44/Microsoft_logo.svg" 
+         alt="Microsoft Logo" class="logo" />
+  </header>
+
+  <main>
+    <section class="new-task">
+      <h2>Add deadline</h2>
+      <form id="taskForm">
+        <div class="field">
+          <label for="title">Title</label>
+          <input id="title" name="title" type="text" placeholder="AI Project Report" required />
+        </div>
+        <div class="field">
+          <label for="course">Course</label>
+          <input id="course" name="course" type="text" placeholder="CS101" />
+        </div>
+        <div class="field">
+          <label for="dueDate">Due date</label>
+          <input id="dueDate" name="dueDate" type="date" required />
+        </div>
+        <div class="field">
+          <label for="notes">Notes</label>
+          <textarea id="notes" name="notes" placeholder="Draft intro today"></textarea>
+        </div>
+        <div class="field">
+          <label for="email">Email (optional)</label>
+          <input id="email" name="email" type="email" placeholder="you@outlook.com" />
+        </div>
+        <button type="submit">Add</button>
+        <p class="hint">Fill email to receive reminder emails (if backend SMTP is configured).</p>
+      </form>
+    </section>
+
+    <section class="controls">
+      <div class="field">
+        <label for="search">Search</label>
+        <input id="search" type="text" placeholder="Search title/course..." />
+      </div>
+      <div class="field">
+        <label for="filter">Filter</label>
+        <select id="filter">
+          <option value="all">All</option>
+          <option value="today">Due today</option>
+          <option value="week">Due this week</option>
+          <option value="completed">Completed</option>
+          <option value="pending">Pending</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="task-list">
+      <h2>Your deadlines</h2>
+      <div id="tasks"></div>
+    </section>
+  </main>
+
+  <footer>
+    <small>Built with HTML, CSS, JavaScript. Backend: Node.js API at http://localhost:3000.</small>
+  </footer>
+
+  <template id="taskTemplate">
+    <div class="task">
+      <div class="task-main">
+        <h3 class="task-title"></h3>
+        <p class="task-meta"></p>
+        <p class="task-notes"></p>
+      </div>
+      <div class="task-actions">
+        <button class="complete-btn">Mark complete</button>
+        <button class="edit-btn">Edit</button>
+        <button class="delete-btn">Delete</button>
+      </div>
+    </div>
+  </template>
+
+  <script>
+    const API_BASE = "http://localhost:3000/api/tasks";
+
+    const taskForm = document.getElementById("taskForm");
+    const tasksEl = document.getElementById("tasks");
+    const searchEl = document.getElementById("search");
+    const filterEl = document.getElementById("filter");
+    const template = document.getElementById("taskTemplate");
+
+    let tasks = [];
+
+    function daysLeft(dueDate) {
+      const d = new Date(dueDate);
+      const today = new Date();
+      const ms = d.setHours(23,59,59,999) - today.setHours(0,0,0,0);
+      return Math.ceil(ms / (1000 * 60 * 60 * 24));
+    }
+
+    function formatDate(d) {
+      const date = new Date(d);
+      return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    }
+
+    function render() {
+      tasksEl.innerHTML = "";
+      const q = searchEl.value.trim().toLowerCase();
+      const filter = filterEl.value;
+
+      const filtered = tasks.filter(t => {
+        const match = (t.title + " " + (t.course || "")).toLowerCase().includes(q);
+        if (!match) return false;
+        const left = daysLeft(t.dueDate);
+        if (filter === "today") return left === 0 && !t.completed;
+        if (filter === "week") return left >= 0 && left <= 7 && !t.completed;
+        if (filter === "completed") return t.completed;
+        if (filter === "pending") return !t.completed;
+        return true;
+      });
+
+      filtered.sort((a,b) => new Date(a.dueDate) - new Date(b.dueDate));
+
+      filtered.forEach(t => {
+        const node = template.content.cloneNode(true);
+        node.querySelector(".task-title").textContent = t.title;
+        node.querySelector(".task-meta").textContent =
+          `${t.course ? t.course + " • " : ""}Due: ${formatDate(t.dueDate)} • ${t.completed ? "Completed" :
